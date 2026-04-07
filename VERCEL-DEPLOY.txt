@@ -1,0 +1,37 @@
+DEPLOY NA VERCEL (PASSO A PASSO)
+================================
+
+1) BANCO POSTGRES (grátis) — Neon (recomendado)
+   - Acesse https://neon.tech e crie uma conta.
+   - Crie um projeto → copie a "Connection string" (postgresql://...).
+   - Guarde: será a DATABASE_URL.
+
+2) GITHUB
+   - Suba este projeto num repositório GitHub (sem commitar .env com senhas reais).
+
+3) VERCEL
+   - https://vercel.com → Import Project → escolha o repositório.
+   - Framework: Next.js (automático).
+   - Environment Variables (Production) — adicione:
+       DATABASE_URL = (cole a URL do Neon; se der erro de SSL, acrescente ?sslmode=require no final)
+       EDIT_SESSION_SECRET = (qualquer string longa aleatória, ex. 32+ caracteres)
+       EDIT_PASSWORD_HASH_B64 = (hash bcrypt da senha de edição em Base64 — use npm run hash-password no PC)
+   - Deploy.
+
+4) APÓS O PRIMEIRO DEPLOY
+   - Abra a URL .vercel.app no navegador.
+   - Opcional: popular dados — no seu PC, com DATABASE_URL apontando para o Neon:
+       npx prisma db seed
+     (isso exige Node/npm só na máquina que rodar o seed, não na firma.)
+
+5) BUILD SÓ RODA "next build" (SEM PRISMA)
+   - No painel da Vercel: Settings → General → Build & Development Settings.
+   - Em "Build Command", deixe VAZIO (para usar o vercel.json / package.json do repositório).
+   - Se estiver escrito só "next build", apague e salve.
+   - O repositório inclui vercel.json com: prisma generate + migrate deploy + next build.
+
+6) PROBLEMAS COMUNS
+   - Build falha em "migrate deploy": verifique se DATABASE_URL está certa na Vercel e se o Neon aceita conexões.
+   - Login de edição não funciona: confira EDIT_PASSWORD_HASH_B64 e EDIT_SESSION_SECRET.
+
+OBS: O arquivo dev.db (SQLite antigo) não é mais usado. Dados antigos precisam ser reimportados ou novo seed.

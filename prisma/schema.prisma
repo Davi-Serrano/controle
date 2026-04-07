@@ -1,0 +1,94 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Faixas em dias restantes até o vencimento (ver lib/priority.ts).
+model PrioritySettings {
+  id             String @id
+  /// ALTA se dias restantes < altaAteDias (ex.: &lt; 90)
+  altaAteDias    Int
+  /// MÉDIA se mediaDeDias &lt;= dias &lt;= mediaAteDias (ex.: 90–120)
+  mediaDeDias    Int
+  mediaAteDias   Int
+  /// BAIXA se dias &gt; baixaAcimaDias, ou sem vencimento; também 121–180 quando entre média e este limite
+  baixaAcimaDias Int
+}
+
+model ProceduralPhase {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  sortOrder Int        @default(0)
+  contracts Contract[]
+  atas      MinutesAta[]
+}
+
+/// Controle Contratos — processos prorrogáveis de contratos
+model Contract {
+  id                String           @id @default(cuid())
+  contractNumber    String
+  object            String
+  /// Itens (detalhe); visível na edição e no relatório ao passar o mouse no objeto
+  items             String?
+  responsible       String
+  startDate         DateTime?
+  dueDate           DateTime?
+  proceduralPhaseId String?
+  proceduralPhase   ProceduralPhase? @relation(fields: [proceduralPhaseId], references: [id])
+  phaseDetail       String?
+  comments          String?
+  isArchived        Boolean          @default(false)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([dueDate])
+  @@index([responsible])
+  @@index([isArchived])
+}
+
+/// Controle Atas — ARP
+model MinutesAta {
+  id                String           @id @default(cuid())
+  arpNumber         String
+  object            String
+  items             String?
+  responsible       String
+  startDate         DateTime?
+  dueDate           DateTime?
+  proceduralPhaseId String?
+  proceduralPhase   ProceduralPhase? @relation(fields: [proceduralPhaseId], references: [id])
+  phaseDetail       String?
+  comments          String?
+  isArchived        Boolean          @default(false)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([dueDate])
+  @@index([isArchived])
+}
+
+/// Nova licitação — contratos expirando / nova contratação
+model NewBiddingCase {
+  id                String   @id @default(cuid())
+  identifier        String
+  object            String
+  dueDate           DateTime?
+  updatedTotalValue Float?
+  currentSituation  String
+  maxTermMonths     Int?
+  protocolDeadline  DateTime?
+  notes             String?
+  /// EXPIRING_CONTRACT | CONTRACT_OR_ARP
+  blockType         String
+  isArchived        Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([dueDate])
+  @@index([blockType])
+  @@index([isArchived])
+}
