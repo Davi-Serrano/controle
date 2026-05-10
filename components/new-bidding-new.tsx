@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useEditMode } from "@/components/use-edit-mode";
-import { NEW_BIDDING_BLOCK } from "@/lib/enums";
+import { NEW_BIDDING_BLOCK, type NewBiddingBlockType } from "@/lib/enums";
+import { newBiddingBlockFormLabel } from "@/lib/nova-licitacao-ui";
 
 export function NewBiddingNew() {
   const router = useRouter();
@@ -50,7 +51,7 @@ export function NewBiddingNew() {
       maxTermMonths: int(form.maxTermMonths),
       protocolDeadline: iso(form.protocolDeadline),
       notes: form.notes || null,
-      blockType: form.blockType as "EXPIRING_CONTRACT" | "CONTRACT_OR_ARP",
+      blockType: form.blockType as NewBiddingBlockType,
     };
   }, [form]);
 
@@ -114,10 +115,10 @@ export function NewBiddingNew() {
             }
           >
             <option value={NEW_BIDDING_BLOCK.EXPIRING_CONTRACT}>
-              Contratos expirando
+              {newBiddingBlockFormLabel[NEW_BIDDING_BLOCK.EXPIRING_CONTRACT]}
             </option>
             <option value={NEW_BIDDING_BLOCK.CONTRACT_OR_ARP}>
-              Contrato / ARP
+              {newBiddingBlockFormLabel[NEW_BIDDING_BLOCK.CONTRACT_OR_ARP]}
             </option>
           </select>
         </label>

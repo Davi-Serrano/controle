@@ -6,10 +6,13 @@ import { getPrioritySettingsRow } from "@/lib/priority-settings-store";
 
 export default async function AtaDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ movido?: string }>;
 }) {
   const { id } = await params;
+  const sp = await searchParams;
   const row = await prisma.minutesAta.findUnique({
     where: { id },
     include: { proceduralPhase: { select: { id: true, name: true } } },
@@ -47,5 +50,7 @@ export default async function AtaDetailPage({
     select: { id: true, name: true },
   });
 
-  return <AtaDetail initial={initial} phases={phases} />;
+  return (
+    <AtaDetail initial={initial} phases={phases} showMoveBanner={sp.movido === "1"} />
+  );
 }

@@ -4,10 +4,13 @@ import { prisma } from "@/lib/prisma";
 
 export default async function NovaLicitacaoDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ movido?: string }>;
 }) {
   const { id } = await params;
+  const sp = await searchParams;
   const row = await prisma.newBiddingCase.findUnique({ where: { id } });
   if (!row) notFound();
 
@@ -25,5 +28,5 @@ export default async function NovaLicitacaoDetailPage({
     isArchived: row.isArchived,
   };
 
-  return <NewBiddingDetail initial={initial} />;
+  return <NewBiddingDetail initial={initial} showMoveBanner={sp.movido === "1"} />;
 }

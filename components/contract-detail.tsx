@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useEditMode } from "@/components/use-edit-mode";
 import { PriorityBadge } from "@/components/priority-badge";
@@ -34,14 +34,19 @@ export type ContractJson = {
 export function ContractDetail({
   initial,
   phases,
+  showMoveBanner,
 }: {
   initial: ContractJson;
   phases: Phase[];
+  showMoveBanner?: boolean;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { edit, loaded } = useEditMode();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [moveSuccess, setMoveSuccess] = useState(false);
+  const [moveLoading, setMoveLoading] = useState(false);
   const [limits, setLimits] = useState<PriorityLimits | null>(null);
 
   const [form, setForm] = useState({
@@ -62,6 +67,13 @@ export function ContractDetail({
       .then((d: PriorityLimits) => setLimits(d))
       .catch(() => setLimits(null));
   }, []);
+
+  useEffect(() => {
+    if (showMoveBanner) {
+      setMoveSuccess(true);
+      router.replace(pathname, { scroll: false });
+    }
+  }, [showMoveBanner, pathname, router]);
 
   const previewDue = useMemo(() => {
     if (!form.dueDate) return null;
@@ -126,6 +138,50 @@ export function ContractDetail({
     router.refresh();
   }
 
+  async function unarchive() {
+    if (!confirm("Desarquivar este contrato? Ele voltará às listagens ativas."))
+      return;
+    setError(null);
+    const res = await fetch(`/api/contracts/${initial.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isArchived: false }),
+    });
+    if (!res.ok) {
+      setError("Não foi possível desarquivar.");
+      return;
+    }
+    router.refresh();
+  }
+
+  async function sendToNovaLicitacao() {
+    if (
+      !confirm(
+        "O contrato será arquivado e um novo registro será criado em Nova licitação (tipo Contrato expirando). Deseja continuar?",
+      )
+    ) {
+      return;
+    }
+    setMoveLoading(true);
+    setError(null);
+    const res = await fetch("/api/move/contract-to-nova-licitacao", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: initial.id }),
+    });
+    const j = await res.json().catch(() => ({}));
+    setMoveLoading(false);
+    if (!res.ok) {
+      setError((j as { error?: string }).error ?? "Não foi possível mover.");
+      return;
+    }
+    const newId = (j as { id?: string }).id;
+    if (newId) {
+      router.push(`/nova-licitacao/${newId}?movido=1`);
+      router.refresh();
+    }
+  }
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -133,7 +189,7 @@ export function ContractDetail({
           ← Voltar à lista
         </Link>
         {loaded && edit && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={save}
@@ -142,18 +198,44 @@ export function ContractDetail({
             >
               {saving ? "Salvando..." : "Salvar alterações"}
             </button>
-            <button
-              type="button"
-              onClick={archive}
-              className="rounded border border-red-300 px-4 py-2 text-sm text-red-800 hover:bg-red-50"
-            >
-              Arquivar
-            </button>
+            {!initial.isArchived && (
+              <button
+                type="button"
+                onClick={sendToNovaLicitacao}
+                disabled={moveLoading}
+                className="rounded border border-slate-400 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+              >
+                {moveLoading ? "Movendo..." : "Enviar para Nova licitação"}
+              </button>
+            )}
+            {initial.isArchived ? (
+              <button
+                type="button"
+                onClick={unarchive}
+                className="rounded border border-emerald-600 px-4 py-2 text-sm text-emerald-900 hover:bg-emerald-50"
+              >
+                Desarquivar
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={archive}
+                className="rounded border border-red-300 px-4 py-2 text-sm text-red-800 hover:bg-red-50"
+              >
+                Arquivar
+              </button>
+            )}
           </div>
         )}
       </div>
 
       <h1 className="text-2xl font-semibold text-slate-900">Contrato</h1>
+      {moveSuccess && (
+        <p className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          Registro criado em Nova licitação com sucesso. O contrato de origem foi
+          arquivado.
+        </p>
+      )}
       {error && (
         <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
           {error}

@@ -4,6 +4,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { formatDateBR } from "@/lib/labels";
 import { NEW_BIDDING_BLOCK } from "@/lib/enums";
+import {
+  NEW_BIDDING_BLOCKS_ORDERED,
+  newBiddingBlockShortLabel,
+  newBiddingSectionTitle,
+} from "@/lib/nova-licitacao-ui";
 import { useEditMode } from "@/components/use-edit-mode";
 
 type Row = {
@@ -18,11 +23,6 @@ type Row = {
   notes: string | null;
   blockType: string;
   isArchived: boolean;
-};
-
-const blockLabel: Record<string, string> = {
-  [NEW_BIDDING_BLOCK.EXPIRING_CONTRACT]: "Contratos expirando",
-  [NEW_BIDDING_BLOCK.CONTRACT_OR_ARP]: "Contrato / ARP (?)",
 };
 
 export function NovaLicitacaoList() {
@@ -67,8 +67,8 @@ export function NovaLicitacaoList() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Nova licitação</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Contratos expirando / nova contratação e casos Contrato/ARP (sem fluxo de
-            prorrogação).
+            Acompanhamento de contratos e de ARPs em vencimento, fora do fluxo de
+            prorrogação na aba principal.
           </p>
         </div>
         {loaded && edit && (
@@ -83,7 +83,7 @@ export function NovaLicitacaoList() {
               href={`/nova-licitacao/novo?bloco=${NEW_BIDDING_BLOCK.CONTRACT_OR_ARP}`}
               className="rounded border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
             >
-              Novo (contrato/ARP)
+              Novo (ARP expirando)
             </Link>
           </div>
         )}
@@ -108,10 +108,10 @@ export function NovaLicitacaoList() {
             >
               <option value="">Todos</option>
               <option value={NEW_BIDDING_BLOCK.EXPIRING_CONTRACT}>
-                Contratos expirando
+                {newBiddingBlockShortLabel[NEW_BIDDING_BLOCK.EXPIRING_CONTRACT]}
               </option>
               <option value={NEW_BIDDING_BLOCK.CONTRACT_OR_ARP}>
-                Contrato / ARP
+                {newBiddingBlockShortLabel[NEW_BIDDING_BLOCK.CONTRACT_OR_ARP]}
               </option>
             </select>
           </label>
@@ -174,16 +174,14 @@ export function NovaLicitacaoList() {
         </div>
       </div>
 
-      <BlockTable
-        title={blockLabel[NEW_BIDDING_BLOCK.EXPIRING_CONTRACT]}
-        rows={byBlock(NEW_BIDDING_BLOCK.EXPIRING_CONTRACT)}
-        loading={loading}
-      />
-      <BlockTable
-        title={blockLabel[NEW_BIDDING_BLOCK.CONTRACT_OR_ARP]}
-        rows={byBlock(NEW_BIDDING_BLOCK.CONTRACT_OR_ARP)}
-        loading={loading}
-      />
+      {NEW_BIDDING_BLOCKS_ORDERED.map((bt) => (
+        <BlockTable
+          key={bt}
+          title={newBiddingSectionTitle(bt)}
+          rows={byBlock(bt)}
+          loading={loading}
+        />
+      ))}
     </div>
   );
 }

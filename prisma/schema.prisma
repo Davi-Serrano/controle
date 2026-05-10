@@ -82,7 +82,7 @@ model NewBiddingCase {
   maxTermMonths     Int?
   protocolDeadline  DateTime?
   notes             String?
-  /// EXPIRING_CONTRACT | CONTRACT_OR_ARP
+  /// EXPIRING_CONTRACT = contrato expirando; CONTRACT_OR_ARP = ARP expirando (valor legado no banco)
   blockType         String
   isArchived        Boolean  @default(false)
   createdAt         DateTime @default(now())

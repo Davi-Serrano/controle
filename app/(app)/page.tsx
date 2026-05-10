@@ -2,6 +2,21 @@ import Link from "next/link";
 import { getDashboardData } from "@/lib/dashboard";
 import { formatDateBR } from "@/lib/labels";
 
+function isDatabaseUnreachable(err: unknown): boolean {
+  const code =
+    typeof err === "object" &&
+    err !== null &&
+    "code" in err &&
+    typeof (err as { code: unknown }).code === "string"
+      ? (err as { code: string }).code
+      : "";
+  if (code === "P1001") return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  return /can't reach database|connect econnrefused|ECONNREFUSED|P1001/i.test(
+    msg,
+  );
+}
+
 export default async function DashboardPage({
   searchParams,
 }: {
@@ -9,7 +24,65 @@ export default async function DashboardPage({
 }) {
   const sp = await searchParams;
   const days = Math.min(365, Math.max(7, parseInt(sp.horizonte ?? "90", 10) || 90));
-  const data = await getDashboardData({ dueDays: days });
+
+  let data: Awaited<ReturnType<typeof getDashboardData>>;
+  try {
+    data = await getDashboardData({ dueDays: days });
+  } catch (err) {
+    if (!isDatabaseUnreachable(err)) throw err;
+    return (
+      <div className="mx-auto max-w-xl space-y-4 rounded-lg border border-amber-200 bg-amber-50 p-6 text-slate-900 shadow-sm">
+        <h1 className="text-xl font-semibold text-amber-950">
+          Banco de dados indisponível
+        </h1>
+        <p className="text-sm text-amber-950/90">
+          O aplicativo não conseguiu conectar ao PostgreSQL configurado em{" "}
+          <code className="rounded bg-amber-100/80 px-1 font-mono text-xs">
+            DATABASE_URL
+          </code>
+          . Em desenvolvimento local, o projeto espera o Postgres na porta{" "}
+          <strong>5433</strong> (veja <code className="font-mono text-xs">docker-compose.yml</code>
+          ).
+        </p>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-amber-950/90">
+          <li>
+            Na pasta do projeto, execute:{" "}
+            <code className="rounded bg-amber-100/80 px-1.5 py-0.5 font-mono text-xs">
+              docker compose up -d
+            </code>
+          </li>
+          <li>
+            Confirme <code className="font-mono text-xs">.env.local</code> com algo
+            como:{" "}
+            <code className="mt-1 block break-all rounded bg-amber-100/80 p-2 font-mono text-[11px]">
+              DATABASE_URL=&quot;postgresql://postgres:dev@localhost:5433/controle?schema=public&quot;
+            </code>
+          </li>
+          <li>
+            Se o banco for novo:{" "}
+            <code className="rounded bg-amber-100/80 px-1 font-mono text-xs">
+              npx prisma migrate deploy
+            </code>{" "}
+            e opcionalmente{" "}
+            <code className="rounded bg-amber-100/80 px-1 font-mono text-xs">
+              npm run db:seed
+            </code>
+            .
+          </li>
+        </ol>
+        <p className="text-xs text-amber-900/80">
+          Detalhe técnico:{" "}
+          {err instanceof Error ? err.message : "erro desconhecido"}
+        </p>
+        <p className="text-sm">
+          <Link href="/editar" className="text-[var(--accent)] hover:underline">
+            Modo edição
+          </Link>{" "}
+          e outras páginas também precisam do banco ativo.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">

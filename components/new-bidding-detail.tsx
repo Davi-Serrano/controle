@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useRouter, usePathname } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { useEditMode } from "@/components/use-edit-mode";
-import { NEW_BIDDING_BLOCK } from "@/lib/enums";
+import { NEW_BIDDING_BLOCK, type NewBiddingBlockType } from "@/lib/enums";
+import {
+  newBiddingBlockFormLabel,
+  newBiddingBlockShortLabel,
+} from "@/lib/nova-licitacao-ui";
 
 export type NewBiddingJson = {
   id: string;
@@ -20,16 +24,29 @@ export type NewBiddingJson = {
   isArchived: boolean;
 };
 
-const blockLabel: Record<string, string> = {
-  [NEW_BIDDING_BLOCK.EXPIRING_CONTRACT]: "Contratos expirando / nova contratação",
-  [NEW_BIDDING_BLOCK.CONTRACT_OR_ARP]: "Contrato / ARP",
-};
-
-export function NewBiddingDetail({ initial }: { initial: NewBiddingJson }) {
+export function NewBiddingDetail({
+  initial,
+  showMoveBanner,
+}: {
+  initial: NewBiddingJson;
+  showMoveBanner?: boolean;
+}) {
   const router = useRouter();
+  const pathname = usePathname();
   const { edit, loaded } = useEditMode();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [moveSuccess, setMoveSuccess] = useState(false);
+  const [moveModal, setMoveModal] = useState<null | "contract" | "ata">(null);
+  const [moveResponsible, setMoveResponsible] = useState("");
+  const [moveLoading, setMoveLoading] = useState(false);
+
+  useEffect(() => {
+    if (showMoveBanner) {
+      setMoveSuccess(true);
+      router.replace(pathname, { scroll: false });
+    }
+  }, [showMoveBanner, pathname, router]);
 
   const [form, setForm] = useState({
     identifier: initial.identifier,
@@ -69,7 +86,7 @@ export function NewBiddingDetail({ initial }: { initial: NewBiddingJson }) {
       maxTermMonths: int(form.maxTermMonths),
       protocolDeadline: iso(form.protocolDeadline),
       notes: form.notes || null,
-      blockType: form.blockType as "EXPIRING_CONTRACT" | "CONTRACT_OR_ARP",
+      blockType: form.blockType as NewBiddingBlockType,
     };
   }, [form]);
 
@@ -104,8 +121,112 @@ export function NewBiddingDetail({ initial }: { initial: NewBiddingJson }) {
     router.refresh();
   }
 
+  async function unarchive() {
+    if (!confirm("Desarquivar este registro? Ele voltará às listagens ativas."))
+      return;
+    setError(null);
+    const res = await fetch(`/api/nova-licitacao/${initial.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isArchived: false }),
+    });
+    if (!res.ok) {
+      setError("Não foi possível desarquivar.");
+      return;
+    }
+    router.refresh();
+  }
+
+  async function submitMove() {
+    if (!moveModal) return;
+    const r = moveResponsible.trim();
+    if (!r) {
+      setError("Informe o responsável no modal.");
+      return;
+    }
+    setMoveLoading(true);
+    setError(null);
+    const url =
+      moveModal === "contract"
+        ? "/api/move/nova-licitacao-to-contract"
+        : "/api/move/nova-licitacao-to-ata";
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: initial.id, responsible: r }),
+    });
+    const j = await res.json().catch(() => ({}));
+    setMoveLoading(false);
+    if (!res.ok) {
+      setError((j as { error?: string }).error ?? "Não foi possível mover.");
+      return;
+    }
+    const newId = (j as { id?: string }).id;
+    setMoveModal(null);
+    setMoveResponsible("");
+    if (newId) {
+      const dest =
+        moveModal === "contract" ? `/contratos/${newId}` : `/atas/${newId}`;
+      router.push(`${dest}?movido=1`);
+      router.refresh();
+    }
+  }
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      {moveModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-5 shadow-lg"
+          >
+            <h2 className="text-lg font-semibold text-slate-900">
+              {moveModal === "contract"
+                ? "Enviar para Contratos"
+                : "Enviar para Atas (ARP)"}
+            </h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Será criado um novo registro no módulo de destino e este item em Nova
+              licitação será <strong>arquivado</strong>.
+            </p>
+            <label className="mt-4 block text-sm">
+              <span className="mb-1 block font-medium text-slate-700">
+                Responsável <span className="text-red-600">*</span>
+              </span>
+              <input
+                className="w-full rounded border border-slate-300 px-3 py-2"
+                value={moveResponsible}
+                onChange={(e) => setMoveResponsible(e.target.value)}
+                placeholder="Nome do responsável no módulo de destino"
+                autoFocus
+              />
+            </label>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded border border-slate-300 px-4 py-2 text-sm text-slate-800 hover:bg-slate-50"
+                onClick={() => {
+                  setMoveModal(null);
+                  setMoveResponsible("");
+                }}
+                disabled={moveLoading}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="rounded bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-blue-900 disabled:opacity-50"
+                onClick={submitMove}
+                disabled={moveLoading}
+              >
+                {moveLoading ? "Movendo..." : "Confirmar envio"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/nova-licitacao"
@@ -114,7 +235,7 @@ export function NewBiddingDetail({ initial }: { initial: NewBiddingJson }) {
           ← Voltar à lista
         </Link>
         {loaded && edit && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={save}
@@ -123,21 +244,68 @@ export function NewBiddingDetail({ initial }: { initial: NewBiddingJson }) {
             >
               {saving ? "Salvando..." : "Salvar alterações"}
             </button>
-            <button
-              type="button"
-              onClick={archive}
-              className="rounded border border-red-300 px-4 py-2 text-sm text-red-800 hover:bg-red-50"
-            >
-              Arquivar
-            </button>
+            {!initial.isArchived &&
+              initial.blockType === NEW_BIDDING_BLOCK.EXPIRING_CONTRACT && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setMoveResponsible("");
+                    setMoveModal("contract");
+                  }}
+                  className="rounded border border-slate-400 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
+                >
+                  Enviar para Contratos
+                </button>
+              )}
+            {!initial.isArchived &&
+              initial.blockType === NEW_BIDDING_BLOCK.CONTRACT_OR_ARP && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setMoveResponsible("");
+                    setMoveModal("ata");
+                  }}
+                  className="rounded border border-slate-400 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
+                >
+                  Enviar para Atas
+                </button>
+              )}
+            {initial.isArchived ? (
+              <button
+                type="button"
+                onClick={unarchive}
+                className="rounded border border-emerald-600 px-4 py-2 text-sm text-emerald-900 hover:bg-emerald-50"
+              >
+                Desarquivar
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={archive}
+                className="rounded border border-red-300 px-4 py-2 text-sm text-red-800 hover:bg-red-50"
+              >
+                Arquivar
+              </button>
+            )}
           </div>
         )}
       </div>
 
       <p className="text-sm text-slate-600">
-        Bloco: <strong>{blockLabel[initial.blockType] ?? initial.blockType}</strong>
+        Tipo:{" "}
+        <strong>
+          {newBiddingBlockShortLabel[form.blockType as NewBiddingBlockType] ??
+            form.blockType}
+        </strong>
       </p>
       <h1 className="text-2xl font-semibold text-slate-900">Nova licitação</h1>
+      {moveSuccess && (
+        <p className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          Registro movido com sucesso. O item de origem foi arquivado.
+        </p>
+      )}
       {error && (
         <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
           {error}
@@ -236,7 +404,7 @@ export function NewBiddingDetail({ initial }: { initial: NewBiddingJson }) {
         </label>
         {loaded && edit && (
           <label className="text-sm">
-            <span className="mb-1 block text-slate-600">Bloco</span>
+            <span className="mb-1 block text-slate-600">Tipo do registro</span>
             <select
               className="w-full rounded border border-slate-300 px-2 py-1.5"
               value={form.blockType}
@@ -245,10 +413,10 @@ export function NewBiddingDetail({ initial }: { initial: NewBiddingJson }) {
               }
             >
               <option value={NEW_BIDDING_BLOCK.EXPIRING_CONTRACT}>
-                Contratos expirando
+                {newBiddingBlockFormLabel[NEW_BIDDING_BLOCK.EXPIRING_CONTRACT]}
               </option>
               <option value={NEW_BIDDING_BLOCK.CONTRACT_OR_ARP}>
-                Contrato / ARP
+                {newBiddingBlockFormLabel[NEW_BIDDING_BLOCK.CONTRACT_OR_ARP]}
               </option>
             </select>
           </label>

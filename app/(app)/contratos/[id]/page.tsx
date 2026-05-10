@@ -6,10 +6,13 @@ import { getPrioritySettingsRow } from "@/lib/priority-settings-store";
 
 export default async function ContratoDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ movido?: string }>;
 }) {
   const { id } = await params;
+  const sp = await searchParams;
   const row = await prisma.contract.findUnique({
     where: { id },
     include: { proceduralPhase: { select: { id: true, name: true } } },
@@ -47,5 +50,11 @@ export default async function ContratoDetailPage({
     select: { id: true, name: true },
   });
 
-  return <ContractDetail initial={initial} phases={phases} />;
+  return (
+    <ContractDetail
+      initial={initial}
+      phases={phases}
+      showMoveBanner={sp.movido === "1"}
+    />
+  );
 }
